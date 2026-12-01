@@ -1698,7 +1698,6 @@ def auth(url, context_file, browser, browser_args, user_agent, devtools, log_con
             browser_args=browser_args,
             user_agent=user_agent,
         )
-        context = browser_obj.new_context()
         page = context.new_page()
         if log_console:
             page.on("console", console_log)
