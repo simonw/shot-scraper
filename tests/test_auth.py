@@ -102,3 +102,24 @@ def test_auth_signs_in_with_the_given_user_agent(server, mocker, tmp_path):
     )
 
     assert local_storage(state) == {"user_agent": "shot-scraper-tests"}
+
+
+def test_auth_leaves_a_prompt_open_for_the_user_to_answer(server, mocker, tmp_path):
+    server.page("""
+        localStorage.setItem("asked", "yes");
+        fetch("/asked");
+        const email = prompt("Email address?");
+        localStorage.setItem("email", String(email));
+        fetch("/answered");
+        """)
+
+    def user_reads_the_prompt():
+        server.wait_for("/asked")
+        # Long enough for a dismissed prompt to reach the page's storage
+        server.wait_for("/answered", timeout=1)
+
+    user_presses_enter(mocker, when=user_reads_the_prompt)
+
+    state = run_auth(server.base_url, tmp_path / "auth.json")
+
+    assert local_storage(state) == {"asked": "yes"}

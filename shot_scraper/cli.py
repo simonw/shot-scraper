@@ -1698,10 +1698,13 @@ def auth(url, context_file, browser, browser_args, user_agent, devtools, log_con
             browser_args=browser_args,
             user_agent=user_agent,
         )
+        # Playwright dismisses dialogs nobody listens for; leave them to the user
+        context.on("dialog", lambda dialog: None)
         page = context.new_page()
         if log_console:
             page.on("console", console_log)
-        page.goto(url)
+        # An open dialog holds back the load event until the user answers it
+        page.goto(url, wait_until="commit")
         click.echo("Hit <enter> after you have signed in:", err=True)
         input()
         context_state = context.storage_state()
