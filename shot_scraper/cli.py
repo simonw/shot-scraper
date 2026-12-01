@@ -1679,7 +1679,21 @@ def install(browser):
 @user_agent_option
 @click.option("--devtools", is_flag=True, help="Open browser DevTools")
 @log_console_option
-def auth(url, context_file, browser, browser_args, user_agent, devtools, log_console):
+@click.option(
+    "--indexed-db",
+    is_flag=True,
+    help="Also save IndexedDB, where some sites keep their sign-in",
+)
+def auth(
+    url,
+    context_file,
+    browser,
+    browser_args,
+    user_agent,
+    devtools,
+    log_console,
+    indexed_db,
+):
     """
     Open a browser so user can manually authenticate with the specified site,
     then save the resulting authentication context to a file.
@@ -1707,7 +1721,7 @@ def auth(url, context_file, browser, browser_args, user_agent, devtools, log_con
         page.goto(url, wait_until="commit")
         click.echo("Hit <enter> after you have signed in:", err=True)
         input()
-        context_state = context.storage_state()
+        context_state = context.storage_state(indexed_db=indexed_db)
     context_json = json.dumps(context_state, indent=2) + "\n"
     if context_file == "-":
         click.echo(context_json)

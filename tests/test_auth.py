@@ -123,3 +123,65 @@ def test_auth_leaves_a_prompt_open_for_the_user_to_answer(server, mocker, tmp_pa
     state = run_auth(server.base_url, tmp_path / "auth.json")
 
     assert local_storage(state) == {"asked": "yes"}
+
+
+SAVE_TOKEN_IN_INDEXED_DB = """
+    const request = indexedDB.open("auth", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("session");
+    request.onsuccess = () => {
+        const transaction = request.result.transaction("session", "readwrite");
+        transaction.objectStore("session").put("token-from-sign-in", "token");
+        transaction.oncomplete = () => fetch("/ready");
+    };
+"""
+
+READ_TOKEN_FROM_INDEXED_DB = """
+new Promise(resolve => {
+    const request = indexedDB.open("auth");
+    request.onsuccess = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains("session")) {
+            resolve(null);
+            return;
+        }
+        const read = db.transaction("session").objectStore("session").get("token");
+        read.onsuccess = () => resolve(read.result);
+    };
+})
+"""
+
+
+def test_auth_with_indexed_db_keeps_a_fresh_browser_signed_in(server, mocker, tmp_path):
+    server.page(SAVE_TOKEN_IN_INDEXED_DB)
+    server.page("", name="signed-in.html")
+    user_presses_enter(mocker, when=lambda: server.wait_for("/ready"))
+    auth_file = tmp_path / "auth.json"
+    run_auth(server.base_url, auth_file, "--indexed-db")
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "javascript",
+            f"{server.base_url}/signed-in.html",
+            READ_TOKEN_FROM_INDEXED_DB,
+            "--auth",
+            str(auth_file),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == "token-from-sign-in"
+
+
+def test_auth_leaves_indexed_db_out_by_default(server, mocker, tmp_path):
+    server.page('localStorage.setItem("signed_in", "yes");' + SAVE_TOKEN_IN_INDEXED_DB)
+    user_presses_enter(mocker, when=lambda: server.wait_for("/ready"))
+
+    state = run_auth(server.base_url, tmp_path / "auth.json")
+
+    assert state["origins"] == [
+        {
+            "origin": server.base_url,
+            "localStorage": [{"name": "signed_in", "value": "yes"}],
+        }
+    ]
