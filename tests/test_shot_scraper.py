@@ -482,6 +482,27 @@ def test_html(args, expected):
 
 
 @pytest.mark.parametrize(
+    "selector,expected",
+    (("p", "<p>First</p>\n<p>Second</p>"), (".missing", "")),
+)
+def test_html_selector_all(selector, expected):
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        pathlib.Path("index.html").write_text("<main><p>First</p><p>Second</p></main>")
+        result = runner.invoke(cli, ["html", "index.html", "--selector-all", selector])
+        assert result.exit_code == 0, result.output
+        assert result.output == expected
+
+
+def test_html_conflicting_selectors():
+    result = CliRunner().invoke(
+        cli, ["html", "index.html", "-s", "h1", "--selector-all", "p"]
+    )
+    assert result.exit_code == 2
+    assert "--selector and --selector-all cannot be used together" in result.output
+
+
+@pytest.mark.parametrize(
     "yaml,expected",
     (
         ("", "Error: Storyboard YAML file cannot be empty\n"),

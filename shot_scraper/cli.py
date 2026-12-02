@@ -1551,6 +1551,10 @@ def pdf(
     help="Return outerHTML of first element matching this CSS selector",
 )
 @click.option(
+    "--selector-all",
+    help="Return outerHTML of every element matching this CSS selector",
+)
+@click.option(
     "--wait", type=int, help="Wait this many milliseconds before taking the snapshot"
 )
 @click.option(
@@ -1573,6 +1577,7 @@ def html(
     javascript,
     js_file,
     selector,
+    selector_all,
     wait,
     timeout,
     log_console,
@@ -1597,6 +1602,8 @@ def html(
 
         shot-scraper html https://datasette.io/ -o index.html
     """
+    if selector is not None and selector_all is not None:
+        raise click.UsageError("--selector and --selector-all cannot be used together")
     javascript = _resolve_javascript(javascript, js_file)
     url = url_or_file_path(url, _check_and_absolutize)
     if output is None:
@@ -1628,6 +1635,12 @@ def html(
 
         if selector:
             html = page.query_selector(selector).evaluate("el => el.outerHTML")
+        elif selector_all is not None:
+            html = "\n".join(
+                page.locator(selector_all).evaluate_all(
+                    "els => els.map(el => el.outerHTML)"
+                )
+            )
         else:
             html = page.content()
 
