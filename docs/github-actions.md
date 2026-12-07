@@ -24,18 +24,18 @@ jobs:
   shot-scraper:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v3
-    - name: Set up Python 3.10
-      uses: actions/setup-python@v3
+    - uses: actions/checkout@v7
+    - name: Set up Python 3.14
+      uses: actions/setup-python@v7
       with:
-        python-version: "3.10"
-    - uses: actions/cache@v3
+        python-version: "3.14"
+    - uses: actions/cache@v6
       name: Configure pip caching
       with:
         path: ~/.cache/pip
         key: ${{ runner.os }}-pip
     - name: Cache Playwright browsers
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright/
         key: ${{ runner.os }}-playwright
@@ -56,7 +56,7 @@ jobs:
         git pull --rebase
         git push
 ```
-The `actions/cache@v3` steps set up [caching](https://github.com/actions/cache), so your workflow will only download and install the necessary software the very first time it runs.
+The `actions/cache@v6` steps set up [caching](https://github.com/actions/cache), so your workflow will only download and install the necessary software the very first time it runs.
 
 ## Optimizing PNGs using Oxipng
 
@@ -64,7 +64,7 @@ You can losslessy compress the PNGs generated using `shot-scraper` by running th
 
 ```yaml
     - name: Cache Oxipng
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: ~/.cargo/
         key: ${{ runner.os }}-cargo
