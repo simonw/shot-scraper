@@ -23,6 +23,12 @@ To take authenticated screenshots you can then use the `-a` or `--auth` options 
 shot-scraper https://datasette-auth-passwords-demo.datasette.io/ \
   -a auth.json -o authed.png
 ```
+Some sites keep their sign-in in the browser's [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) database rather than in cookies, so screenshots taken with the saved file still show the signed-out site. Add `--indexed-db` to save IndexedDB as well:
+```bash
+shot-scraper auth https://example.com/login auth.json --indexed-db
+```
+The resulting file is loaded with `-a` in the same way. IndexedDB can hold a lot of data, so the file may be much larger.
+
 ## `shot-scraper auth --help`
 
 Full `--help` for `shot-scraper auth`:
@@ -55,6 +61,8 @@ Options:
   --user-agent TEXT               User-Agent header to use
   --devtools                      Open browser DevTools
   --log-console                   Write console.log() to stderr
+  --indexed-db                    Also save IndexedDB, where some sites keep
+                                  their sign-in
   --help                          Show this message and exit.
 ```
 <!-- [[[end]]] -->
