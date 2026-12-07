@@ -1,4 +1,6 @@
+import os
 import pathlib
+import signal
 import socket
 import sys
 import threading
@@ -101,6 +103,103 @@ def test_multi_server_exits_with_error():
         assert result.exit_code != 0
         assert "exited with code 3" in result.output
         assert not pathlib.Path("output.png").exists()
+
+
+# A server command that, like "uv run" or "npm run", starts the real
+# server as a child process and does not pass SIGKILL on to it
+WRAPPER_SERVER = textwrap.dedent("""
+    import subprocess, sys
+    child = subprocess.Popen([sys.executable] + sys.argv[1:])
+    open("child.pid", "w").write(str(child.pid))
+    child.wait()
+""")
+
+
+def _wait_for_file(path, timeout=10):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if pathlib.Path(path).exists() and pathlib.Path(path).read_text():
+            return pathlib.Path(path).read_text()
+        time.sleep(0.05)
+    raise AssertionError(f"{path} was not written")
+
+
+def _process_gone(pid, timeout=5):
+    # An orphaned process is reaped by init shortly after it exits
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+posix_only = pytest.mark.skipif(
+    os.name != "posix", reason="Servers run in their own process group on POSIX"
+)
+
+
+@posix_only
+def test_multi_server_stops_processes_started_by_server(tmp_path, monkeypatch):
+    # A server behind a wrapper command used to be left running
+    monkeypatch.chdir(tmp_path)
+    port = find_free_port()
+    (tmp_path / "wrapper.py").write_text(WRAPPER_SERVER)
+    (tmp_path / "index.html").write_text("<h1>Wrapped server</h1>")
+    (tmp_path / "server.yaml").write_text(
+        "- server:\n"
+        f"  - {sys.executable}\n"
+        "  - wrapper.py\n"
+        "  - -m\n"
+        "  - http.server\n"
+        f"  - {port}\n"
+        f"- url: http://127.0.0.1:{port}/\n"
+        "  output: output.png\n"
+    )
+    result = CliRunner().invoke(cli, ["multi", "server.yaml"])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "output.png").exists()
+    child_pid = int(_wait_for_file(tmp_path / "child.pid"))
+    try:
+        assert _process_gone(child_pid), "The wrapped server is still running"
+    finally:
+        try:
+            os.kill(child_pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+@posix_only
+def test_stop_server_stops_shell_command_children(tmp_path):
+    # A shell string runs under sh, which may run its commands as children
+    process, _ = cli_module._start_server(
+        f"cd {tmp_path} && {sys.executable} -c "
+        '\'import os, time; open("child.pid", "w").write(str(os.getpid())); '
+        "time.sleep(600)'; echo done"
+    )
+    child_pid = int(_wait_for_file(tmp_path / "child.pid"))
+    cli_module._stop_server(process)
+    assert process.returncode is not None
+    assert _process_gone(child_pid)
+
+
+@posix_only
+def test_stop_server_kills_processes_that_ignore_sigterm(tmp_path):
+    process, _ = cli_module._start_server(
+        [
+            sys.executable,
+            "-c",
+            "import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            f"open({str(tmp_path / 'ready')!r}, 'w').write('1'); time.sleep(600)",
+        ]
+    )
+    _wait_for_file(tmp_path / "ready")
+    start = time.monotonic()
+    cli_module._stop_server(process, timeout=0.5)
+    assert time.monotonic() - start < 5
+    assert process.returncode == -signal.SIGKILL
 
 
 def test_wait_for_server_waits_for_port_to_open():
@@ -942,8 +1041,13 @@ def test_video_runs_top_level_setup_before_server(mocker):
             pass
 
     class FakeServerProcess:
-        def kill(self):
-            events.append("server.kill")
+        pass
+
+    mocker.patch.object(
+        cli_module,
+        "_stop_server",
+        side_effect=lambda process: events.append("server.stop"),
+    )
 
     fake_page = FakePage()
     fake_context = FakeContext(fake_page)
@@ -1007,7 +1111,7 @@ def test_video_runs_top_level_setup_before_server(mocker):
         ("sleep", 1),
     ]
     assert "scene" in events
-    assert events[-1] == "server.kill"
+    assert events[-1] == "server.stop"
 
 
 def test_video_server_waits_for_readiness(mocker):
@@ -1058,11 +1162,14 @@ def test_video_server_waits_for_readiness(mocker):
             pass
 
     class FakeServerProcess:
-        def kill(self):
-            events.append("server.kill")
-
         def poll(self):
             return None
+
+    mocker.patch.object(
+        cli_module,
+        "_stop_server",
+        side_effect=lambda process: events.append("server.stop"),
+    )
 
     fake_context = FakeContext(FakePage())
     mocker.patch.object(

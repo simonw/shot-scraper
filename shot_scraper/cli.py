@@ -1,5 +1,6 @@
 import base64
 import secrets
+import signal
 import socket
 import subprocess
 import sys
@@ -1753,10 +1754,14 @@ def _run_python_code(code):
 
 
 def _start_server(server):
+    # Start each server in its own process group, so stopping it also stops
+    # any processes it started: the real server behind a "uv run" or
+    # "npm run" wrapper, or the commands run by a shell string
+    kwargs = {"start_new_session": True} if os.name == "posix" else {}
     if isinstance(server, str):
-        proc = subprocess.Popen(server, shell=True)
+        proc = subprocess.Popen(server, shell=True, **kwargs)
     elif isinstance(server, list):
-        proc = subprocess.Popen(map(str, server))
+        proc = subprocess.Popen(map(str, server), **kwargs)
     else:
         raise click.ClickException("server: must be a string or list")
     return proc, server
@@ -1796,6 +1801,55 @@ def _wait_for_server(server_processes, url, timeout=SERVER_READY_TIMEOUT):
             time.sleep(0.05)
 
 
+SERVER_STOP_TIMEOUT = 5.0
+
+
+def _process_group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # A member of the group exists but belongs to another user
+        return True
+    return True
+
+
+def _stop_server(process, timeout=SERVER_STOP_TIMEOUT):
+    """
+    Stop a server started by _start_server(), and everything it started.
+
+    Sends SIGTERM to the server's process group so wrappers such as
+    "uv run" can shut down their children cleanly, then SIGKILL to
+    anything still running after timeout seconds.
+    """
+    if os.name != "posix":
+        process.kill()
+        process.wait()
+        return
+    # start_new_session=True made the server the leader of its own group
+    pgid = process.pid
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        process.wait()
+        return
+    deadline = time.monotonic() + timeout
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+    # The leader has been reaped (or timed out): wait for the rest of the group
+    while _process_group_alive(pgid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if _process_group_alive(pgid):
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait()
+
+
 def _cleanup_servers(server_processes, leave_server):
     if leave_server:
         for process, details in server_processes:
@@ -1805,7 +1859,7 @@ def _cleanup_servers(server_processes, leave_server):
             )
     else:
         for process, _ in server_processes:
-            process.kill()
+            _stop_server(process)
 
 
 def _record_storyboard(
