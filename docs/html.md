@@ -27,6 +27,13 @@ This outputs:
   <img class="datasette-logo" src="/static/datasette-logo.svg" alt="Datasette">
 </h1>
 ```
+
+Use `--selector-all SELECTOR` to capture the HTML for every element matching a
+CSS selector. The matching elements are separated by newlines:
+
+```bash
+shot-scraper html https://datasette.io/ --selector-all "article"
+```
 ## `shot-scraper html --help`
 
 Full `--help` for this command:
@@ -64,6 +71,8 @@ Options:
                                   github.com/username/shot-scraper-
                                   scripts/script.js
   -s, --selector TEXT             Return outerHTML of first element matching
+                                  this CSS selector
+  --selector-all TEXT             Return outerHTML of every element matching
                                   this CSS selector
   --wait INTEGER                  Wait this many milliseconds before taking the
                                   snapshot
