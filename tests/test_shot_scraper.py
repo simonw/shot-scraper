@@ -386,6 +386,74 @@ def test_javascript(args, expected):
         assert result.output == expected
 
 
+def test_javascript_multi(tmp_path, mocker):
+    first = tmp_path / "first.html"
+    second = tmp_path / "second.html"
+    first.write_text("<title>one</title>")
+    second.write_text("<title>two</title>")
+    browser = mocker.spy(cli_module, "_browser_context")
+    result = CliRunner().invoke(
+        cli,
+        [
+            "javascript",
+            str(first),
+            "document.title",
+            "-m",
+            str(second),
+            "--multi",
+            str(first),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == ["one", "two", "one"]
+    browser.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "options, expected_code, expected",
+    [(["--skip"], 0, ["/index.html"]), (["--fail"], 1, None)],
+)
+def test_javascript_multi_http(http_server, options, expected_code, expected):
+    url = http_server.base_url
+    result = CliRunner().invoke(
+        cli,
+        ["javascript", url + "/missing", "-m", url + "/index.html", *options],
+        input="location.pathname",
+    )
+    assert result.exit_code == expected_code, result.output
+    assert "404" in result.stderr
+    if expected is not None:
+        assert json.loads(result.stdout) == expected
+    else:
+        assert result.stdout == ""
+
+
+def test_javascript_skip_single_url(http_server):
+    result = CliRunner().invoke(
+        cli,
+        ["javascript", http_server.base_url + "/missing", "--skip"],
+        input="location.pathname",
+    )
+    assert result.exit_code == 0, result.output
+    assert "404" in result.stderr
+    assert result.stdout == ""
+
+
+def test_javascript_multi_raw(tmp_path):
+    first = tmp_path / "first.html"
+    second = tmp_path / "second.html"
+    first.write_text("<title>first</title>")
+    second.write_text("<title>second</title>")
+    script = tmp_path / "title.js"
+    script.write_text("document.title")
+    result = CliRunner().invoke(
+        cli,
+        ["javascript", str(first), "-m", str(second), "-i", str(script), "--raw"],
+    )
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "first\nsecond"
+
+
 def test_javascript_width_height():
     runner = CliRunner()
     with runner.isolated_filesystem():

@@ -110,7 +110,7 @@ def http_auth_options(fn):
     return fn
 
 
-def skip_or_fail(response, skip, fail):
+def skip_or_fail(response, skip, fail, *, exit_on_skip=True):
     if skip and fail:
         raise click.ClickException("--skip and --fail cannot be used together")
     if str(response.status)[0] in ("4", "5"):
@@ -119,10 +119,12 @@ def skip_or_fail(response, skip, fail):
                 f"{response.status} error for {response.url}, skipping",
                 err=True,
             )
-            # Exit with a 0 status code
-            raise SystemExit
+            if exit_on_skip:
+                raise SystemExit
+            return True
         elif fail:
             raise click.ClickException(f"{response.status} error for {response.url}")
+    return False
 
 
 def scale_factor_options(fn):
@@ -1284,6 +1286,14 @@ def _extract_har_entry(entry, extract_dir, existing_files, file_exists_fn, zip_f
     help="Output JSON strings as raw text",
 )
 @click.option(
+    "multis",
+    "-m",
+    "--multi",
+    multiple=True,
+    metavar="URL",
+    help="Additional URL (repeatable)",
+)
+@click.option(
     "--timeout",
     type=int,
     help="Wait this many milliseconds before failing",
@@ -1305,6 +1315,7 @@ def javascript(
     height,
     output,
     raw,
+    multis,
     timeout,
     browser,
     browser_args,
@@ -1345,7 +1356,8 @@ def javascript(
     if not javascript:
         javascript = _load_javascript_source(input)
 
-    url = url_or_file_path(url, _check_and_absolutize)
+    urls = [url_or_file_path(item, _check_and_absolutize) for item in (url, *multis)]
+    results = []
     with sync_playwright() as p:
         context, browser_obj = _browser_context(
             p,
@@ -1359,22 +1371,25 @@ def javascript(
             auth_username=auth_username,
             auth_password=auth_password,
         )
-        page = context.new_page()
-        if log_console:
-            page.on("console", console_log)
         viewport = _get_viewport(width, height)
-        if viewport:
-            page.set_viewport_size(viewport)
-        try:
-            response = page.goto(url)
-        except TimeoutError as e:
-            raise click.ClickException(str(e))
-        skip_or_fail(response, skip, fail)
-        result = _evaluate_js(page, javascript)
-        browser_obj.close()
+        with browser_obj:
+            for target in urls:
+                with context.new_page() as page:
+                    if log_console:
+                        page.on("console", console_log)
+                    if viewport:
+                        page.set_viewport_size(viewport)
+                    try:
+                        response = page.goto(target)
+                    except TimeoutError as e:
+                        raise click.ClickException(str(e))
+                    if skip_or_fail(response, skip, fail, exit_on_skip=not multis):
+                        continue
+                    results.append(_evaluate_js(page, javascript))
     if raw:
-        output.write(str(result))
+        output.write("\n".join(map(str, results)))
         return
+    result = results if multis else results[0]
     output.write(json.dumps(result, indent=4, default=str))
     output.write("\n")
 

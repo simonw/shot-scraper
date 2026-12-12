@@ -23,6 +23,20 @@ Output:
 Datasette: An open source multi-tool for exploring and publishing data
 ```
 
+## Running JavaScript on multiple pages
+
+Use `-m` or `--multi` once per additional URL:
+
+```bash
+shot-scraper javascript https://datasette.io/ "document.title" -m https://sqlite.org/
+```
+
+Each page opens in a fresh tab in the same browser context. Results are returned
+as a JSON array in argument order. With `--raw`, results are separated by newlines.
+Use `--skip` to omit HTTP errors or `--fail` to stop without writing partial results.
+The first argument is always a URL, and the JavaScript comes second, from `-i` or from standard input,
+as it does without `-m`.
+
 ## Setting the browser viewport
 
 The page used to run JavaScript defaults to a 1280x720 viewport. You can change that using `--width` and `--height`:
@@ -247,6 +261,7 @@ Options:
   -h, --height INTEGER            Height of browser window, defaults to 720
   -o, --output FILENAME           Save output JSON to this file
   -r, --raw                       Output JSON strings as raw text
+  -m, --multi URL                 Additional URL (repeatable)
   --timeout INTEGER               Wait this many milliseconds before failing
   -b, --browser [chromium|firefox|webkit|chrome|chrome-beta]
                                   Which browser to use
