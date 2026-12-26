@@ -24,6 +24,31 @@ If you want to use other browsers such as Firefox you should install those too:
 shot-scraper install -b firefox
 ```
 
+## Browser system dependencies on Linux
+
+`shot-scraper install` downloads browser binaries, but it does not install
+operating system libraries. On a minimal Linux server, the browser may fail to
+start with an error about a missing shared library (such as `libatk-1.0.so.0`).
+
+On a [supported Linux distribution](https://playwright.dev/python/docs/intro#system-requirements),
+use the Python environment where you installed `shot-scraper` to install the
+Chromium dependencies:
+
+```bash
+python -m playwright install-deps chromium
+```
+
+If you installed `shot-scraper` with `pipx`, use the Python from its isolated
+environment instead:
+
+```bash
+"$(pipx environment --value PIPX_LOCAL_VENVS)/shot-scraper/bin/python" -m playwright install-deps chromium
+```
+
+This installs system packages and may request administrator privileges. Replace
+`chromium` with `firefox` or `webkit` if you use one of those browsers. Once
+the dependencies are installed, retry the screenshot command.
+
 ## `shot-scraper install --help`
 
 Full `--help` for the `shot-scraper install` command:
