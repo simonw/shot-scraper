@@ -70,7 +70,9 @@ def url_or_file_path(url, file_exists=file_exists_never):
     file_path = file_exists(url)
     if file_path:
         return pathlib.Path(file_path).as_uri()
-    if not (url.startswith("http://") or url.startswith("https://")):
+    if url.startswith("//"):
+        return f"http:{url}"
+    if not url.lower().startswith(("http://", "https://")):
         return f"http://{url}"
     return url
 

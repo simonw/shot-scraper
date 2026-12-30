@@ -54,6 +54,9 @@ def test_url_or_file_path_uses_a_fully_qualified_file_uri(tmp_path):
     (
         ("https://example.com/", "https://example.com/"),
         ("example.com", "http://example.com"),
+        ("HTTPS://example.com/", "HTTPS://example.com/"),
+        ("Http://example.com/", "Http://example.com/"),
+        ("//example.com/page", "http://example.com/page"),
     ),
 )
 def test_url_or_file_path_preserves_web_url_behavior(url, expected):
