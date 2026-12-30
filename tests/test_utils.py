@@ -18,6 +18,16 @@ from shot_scraper.utils import (
             "datasette-io---versions-json.jpg",
         ),
         ("/tmp/index.html", "png", "tmp-index-html.png"),
+        (
+            "https://example.com/page?tab=one",
+            "png",
+            "example-com-page-tab-one.png",
+        ),
+        (
+            "https://example.com/page?tab=two",
+            "png",
+            "example-com-page-tab-two.png",
+        ),
     ),
 )
 def test_filename_for_url(url, ext, expected):
